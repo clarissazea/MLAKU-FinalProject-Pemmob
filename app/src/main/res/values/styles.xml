@@ -1,0 +1,13 @@
+<resources>
+    <style name="Theme.TripMind" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#3C6255</item>
+        <item name="colorAccent">#AEF56F</item>
+        <item name="android:fontFamily">@font/poppins</item>
+        <item name="fontFamily">@font/poppins</item>
+        <item name="android:statusBarColor">#F4F6F4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#3C6255</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#3C6255</item>
+    </style>
+</resources>

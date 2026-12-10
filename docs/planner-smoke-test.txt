@@ -1,0 +1,17 @@
+Smoke test: javac + JVM with lightweight org.json test stubs (not Android build).
+Rencana 1: 270000 | kenjeran|mangrove
+Rencana 2: 275000 | apsari|perahu|prestasi|sutos
+Rencana 3: 290000 | mangrove|zoo
+Rencana 4: 285000 | flora|galaxy|monkasel|zoo
+Rencana 5: 275000 | monkasel|taman|zangrandi|zoo
+Rencana 6: 275000 | flora|kenjeran|taman|zangrandi
+Rencana 7: 280000 | apsari|mangrove|taman|zangrandi
+Rencana 8: 275000 | blockbuster|mangrove|zoo
+Rencana 9: 280000 | galaxy|kenjeran|mangrove
+Rencana 10: 285000 | galaxy|harmoni|pelangi|tp
+Rencana 11: 285000 | blockbuster|flora|taman
+Rencana 12: 280000 | blockbuster|kenjeran|prestasi
+Range 300k: 270000 - 290000
+PASS: 12 distinct itineraries + 36 budget/group/mode scenarios + preferences, editing, invalid inputs, parsing.
+
+Java source syntax parsed successfully; XML syntax parsed successfully. Android SDK, runtime, OSRM and Gemini integrations not tested here.

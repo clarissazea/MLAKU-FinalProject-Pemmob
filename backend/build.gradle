@@ -1,0 +1,4 @@
+plugins { id 'application' }
+dependencies { implementation 'com.google.code.gson:gson:2.11.0' }
+application { mainClass = 'com.tripmind.backend.AiServer' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }

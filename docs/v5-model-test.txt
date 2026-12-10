@@ -1,0 +1,6 @@
+100000 / 1 participant(s): 98000 allocated, 8 stops; date and origin round-trip PASS
+200000 / 2 participant(s): 195000 allocated, 7 stops; date and origin round-trip PASS
+300000 / 1 participant(s): 290000 allocated, 8 stops; date and origin round-trip PASS
+400000 / 2 participant(s): 371000 allocated, 7 stops; date and origin round-trip PASS
+500000 / 3 participant(s): 475000 allocated, 6 stops; date and origin round-trip PASS
+PASS: planner model compiled against minimal in-memory JSON stubs. No Android SDK, GPS, network or UI execution.

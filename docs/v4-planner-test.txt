@@ -1,0 +1,24 @@
+300k #1: 280000 / 7 stops
+300k #2: 275000 / 5 stops
+300k #3: 280000 / 7 stops
+300k #4: 270000 / 5 stops
+300k #5: 290000 / 5 stops
+300k #6: 275000 / 5 stops
+Pantai + mall: 445000
+09:11?10:41 Tunjungan Plaza 25000 transfer=11
+11:30?12:30 Depot Bu Rudy - Dharmahusada 55000 transfer=20
+12:39?14:09 Galaxy Mall 35000 transfer=9
+14:31?15:31 Pantai Kenjeran 15000 transfer=22
+17:30?18:30 Rawon Setan 40000 transfer=31
+Sejarah: 253000
+Alam: 275000
+Mall & Shopping: 288000
+Kuliner: 285000
+Cafe & Healing: 285000
+Hiburan: 225000
+Edukasi: 285000
+Budaya: 240000
+Religi: 205000
+Fotografi: 280000
+City walk: 195000
+PASS: timing, meals, budget, categories, history, serialization, replacement, infeasible windows

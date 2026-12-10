@@ -1,0 +1,15 @@
+100000 / 1 orang: 95000 / 7 stops
+100000 / 1 orang: 97000 / 7 stops
+100000 / 1 orang: 95000 / 8 stops
+200000 / 2 orang: 195000 / 8 stops
+200000 / 2 orang: 191000 / 5 stops
+200000 / 2 orang: 185000 / 7 stops
+400000 / 2 orang: 381000 / 8 stops
+400000 / 2 orang: 365000 / 8 stops
+400000 / 2 orang: 371000 / 8 stops
+100000 / 2 orang: 0 / 0 stops
+100000 / 2 orang: 0 / 0 stops
+100000 / 2 orang: 0 / 0 stops
+500000 / 3 orang: 475000 / 7 stops
+500000 / 3 orang: 475000 / 8 stops
+500000 / 3 orang: 490000 / 8 stops
