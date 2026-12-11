@@ -1,4 +1,4 @@
-# Mlaku V6.1 — Functional Completion
+# Mlaku
 
 Native Android Java travel planner for Surabaya. This revision uses the latest group source ZIP (`FP-Pemmob-Mlaku(1).zip`) as baseline; it retains the group's Poppins typography, green palette, Home layout, destination images, existing Explore map, trip cards, navigation and SQLite database. The new controls use the existing design system. Application ID remains `com.tripmind.app`.
 
