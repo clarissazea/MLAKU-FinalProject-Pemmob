@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
@@ -20,6 +21,7 @@ import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -117,7 +119,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     private Bitmap selectedPhoto;
     private Uri cameraUri;
     private File cameraFile;
-    private String photoResult="";private String photoPlaceId="";private boolean photoBusy=false,photoAiReady=false;
+    private String photoResult="";private String photoPlaceId="";private VisionClient.Result photoVisionResult=null;private boolean photoBusy=false,photoAiReady=false;
     private String locationLabel="";
     private final Map<String,TextView> sensorValues=new HashMap<>();
     private final Handler gpsHandler=new Handler(Looper.getMainLooper());
@@ -134,12 +136,12 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         List<Address> results=new Geocoder(this,new Locale("id","ID")).getFromLocation(lat,lon,1);if(results!=null&&!results.isEmpty()){String address=results.get(0).getAddressLine(0);runOnUiThread(()->{if(!isDestroyed()&&generation==locationGeneration&&address!=null){locationLabel=address;refreshGpsLabels();}});}}catch(Exception ignored){}},"Mlaku-geocoder").start();}
 
 
-    @Override public void onCreate(Bundle b){super.onCreate(b);binding=ActivityMainBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());WindowCompat.getInsetsController(getWindow(),binding.getRoot()).setAppearanceLightStatusBars(true);store=new TripStore(this);restoreGenerated();if(b!=null){String savedCamera=b.getString("cameraUri");if(savedCamera!=null)cameraUri=Uri.parse(savedCamera);}
+    @Override public void onCreate(Bundle b){super.onCreate(b);binding=ActivityMainBinding.inflate(getLayoutInflater());setContentView(binding.getRoot());WindowCompat.getInsetsController(getWindow(),binding.getRoot()).setAppearanceLightStatusBars(true);store=new TripStore(this);restoreGenerated();if(b!=null){String savedCamera=b.getString("cameraUri");if(savedCamera!=null)cameraUri=Uri.parse(savedCamera);String savedPath=b.getString("cameraFilePath");if(savedPath!=null&&!savedPath.isEmpty())cameraFile=new File(savedPath);}
         Configuration.getInstance().setUserAgentValue("Mlaku-StudentProject/1.0 (com.tripmind.app)");
         locationManager=(LocationManager)getSystemService(LOCATION_SERVICE);sensorManager=(SensorManager)getSystemService(SENSOR_SERVICE);
         show("Home");
         requestCorePermissions();}
-    @Override protected void onSaveInstanceState(@NonNull Bundle out){if(cameraUri!=null)out.putString("cameraUri",cameraUri.toString());super.onSaveInstanceState(out);}
+    @Override protected void onSaveInstanceState(@NonNull Bundle out){if(cameraUri!=null)out.putString("cameraUri",cameraUri.toString());if(cameraFile!=null)out.putString("cameraFilePath",cameraFile.getAbsolutePath());super.onSaveInstanceState(out);}
     private void requestCorePermissions(){List<String> p=new ArrayList<>();
         if(!hasLocationPermission()){p.add(Manifest.permission.ACCESS_FINE_LOCATION);p.add(Manifest.permission.ACCESS_COARSE_LOCATION);}
         if(Build.VERSION.SDK_INT>=29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)!=PackageManager.PERMISSION_GRANTED)p.add(Manifest.permission.ACTIVITY_RECOGNITION);
@@ -553,13 +555,13 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         LinearLayout previewCard=Ui.card(this);
         previewCard.addView(Ui.text(this,"Pratinjau foto",16,Ui.INK,true));
         previewCard.addView(Ui.gap(this,5));
-        previewCard.addView(Ui.caption(this,selectedPhoto==null?"Belum ada foto yang dipilih.":"Foto siap untuk diidentifikasi."));
+        previewCard.addView(Ui.caption(this,selectedPhoto==null?"Belum ada foto yang dipilih.":(photoBusy?"Sedang memindai foto dengan AI...":"Foto siap untuk diidentifikasi.")));
         previewCard.addView(Ui.gap(this,14));
         FrameLayout previewFrame=new FrameLayout(this);
         previewFrame.setBackground(Ui.shape(0xFFEAF3E5,18,this));
         previewFrame.setClipToOutline(true);
         photoPreview=new ImageView(this);
-        photoPreview.setScaleType(selectedPhoto==null?ImageView.ScaleType.CENTER_INSIDE:ImageView.ScaleType.CENTER_CROP);
+        photoPreview.setScaleType(selectedPhoto==null?ImageView.ScaleType.CENTER_INSIDE:ImageView.ScaleType.FIT_CENTER);
         if(selectedPhoto!=null)photoPreview.setImageBitmap(selectedPhoto);
         previewFrame.addView(photoPreview,new FrameLayout.LayoutParams(-1,-1));
         if(selectedPhoto==null){
@@ -572,24 +574,25 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
             placeholder.addView(hint);
             previewFrame.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
         }
-        previewCard.addView(previewFrame,Ui.lp(this,-1,160));
+        previewCard.addView(previewFrame,Ui.lp(this,-1,selectedPhoto==null?160:220));
         section(page,"Pilih sumber foto",null,null);
         page.addView(Ui.gap(this,10));
         page.addView(actionCard("camera","Ambil foto","Gunakan kamera perangkat",false,()->{
+            if(photoBusy){toast("Tunggu proses pemindaian selesai.");return;}
             if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},11);
             else openCamera();
         }));
         page.addView(Ui.gap(this,10));
         page.addView(actionCard("image","Pilih dari galeri","Gunakan foto yang sudah tersimpan",false,()->{
-            try{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("image/*");intent.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,31);}
-            catch(Exception e){toast("Pemilih gambar tidak tersedia.");}
+            if(photoBusy){toast("Tunggu proses pemindaian selesai.");return;}
+            openGallery();
         }));
         if(selectedPhoto!=null&&!photoBusy){
             TextView clear=Ui.text(this,"Hapus foto",13,Ui.MUTED,true);
             clear.setGravity(Gravity.CENTER);
             clear.setPadding(0,Ui.dp(this,14),0,Ui.dp(this,14));
             page.addView(clear);
-            clear.setOnClickListener(v->{selectedPhoto=null;photoResult="";photoPlaceId="";show("Photo");});
+            clear.setOnClickListener(v->{selectedPhoto=null;photoResult="";photoPlaceId="";photoVisionResult=null;show("Photo");});
         }
         page.addView(Ui.gap(this,18));
         page.addView(previewCard);
@@ -598,22 +601,36 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         identifyCard.setBackground(Ui.shape(0xFFE6F2E8,24,this));
         identifyCard.addView(Ui.text(this,"Identifikasi destinasi",16,Ui.INK,true));
         identifyCard.addView(Ui.gap(this,5));
-        identifyCard.addView(Ui.caption(this,photoBusy?"Sedang mengenali foto...":"AI akan mencari landmark atau tempat wisata dalam foto."));
+        identifyCard.addView(Ui.caption(this,photoBusy?"AI sedang memindai dan menganalisis foto...":"AI akan mencari landmark atau tempat wisata dalam foto."));
         identifyCard.addView(Ui.gap(this,8));
-        TextView aiStatus=Ui.caption(this,"Memeriksa koneksi server AI...");
+        TextView aiStatus=Ui.caption(this,photoAiReady?"Server AI siap. Foto dapat diidentifikasi.":"Memeriksa koneksi server AI...");
         identifyCard.addView(aiStatus);
+        if(photoBusy){
+            identifyCard.addView(Ui.gap(this,12));
+            LinearLayout loadingRow=Ui.row(this);
+            ProgressBar spinner=new ProgressBar(this);
+            spinner.setIndeterminate(true);
+            loadingRow.addView(spinner,Ui.lp(this,24,24));
+            loadingRow.addView(Ui.hgap(this,10));
+            loadingRow.addView(Ui.text(this,"Memindai gambar dengan Gemini...",13,Ui.TEAL,true));
+            identifyCard.addView(loadingRow);
+        }
         identifyCard.addView(Ui.gap(this,14));
-        Button identify=Ui.button(this,photoBusy?"Sedang mengidentifikasi...":"Identifikasi dengan AI",true);
+        Button identify=Ui.button(this,photoBusy?"Sedang memindai foto...":(photoAiReady?(selectedPhoto==null?"Pilih foto untuk identifikasi":"Identifikasi dengan AI"):"Memeriksa AI..."),true);
         identifyCard.addView(identify,Ui.lp(this,-1,50));
-        photoAiReady=false;
-        identify.setEnabled(false);identify.setAlpha(.5f);
+        boolean initialCanIdentify=photoAiReady&&selectedPhoto!=null&&!photoBusy;
+        identify.setEnabled(initialCanIdentify);identify.setAlpha(initialCanIdentify?1f:.5f);
         checkPhotoAi(aiStatus,identify);
         identify.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Identifikasi foto").setMessage("Foto yang dipilih akan dikirim ke backend dan Gemini untuk mengenali landmark. Lanjutkan?").setNegativeButton("Batal",null).setPositiveButton("Kirim foto",(d,w)->{
-            photoBusy=true;Bitmap sent=selectedPhoto;show("Photo");
-            VisionClient.identify(getBackendUrl(),sent,(id,message)->runOnUiThread(()->{
+            photoBusy=true;photoVisionResult=null;photoResult="";photoPlaceId="";
+            Bitmap sent=selectedPhoto;show("Photo");
+            VisionClient.identify(getBackendUrl(),sent,result->runOnUiThread(()->{
                 if(isDestroyed())return;photoBusy=false;
                 if(sent!=selectedPhoto){if(tab.equals("Photo"))show("Photo");return;}
-                photoPlaceId=id;photoResult=message;if(tab.equals("Photo"))show("Photo");
+                photoVisionResult=result;
+                photoPlaceId=result.placeId;
+                photoResult=result.message;
+                if(tab.equals("Photo"))show("Photo");
             }));
         }).show());
         identifyCard.addView(Ui.gap(this,10));
@@ -622,30 +639,78 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
         identifyCard.addView(aiSettings);
         aiSettings.setOnClickListener(v->showPhotoAiSettings());
         page.addView(identifyCard);
-        if(!photoResult.isEmpty()){
+        if(photoVisionResult!=null||!photoResult.isEmpty()){
             page.addView(Ui.gap(this,18));
             LinearLayout resultCard=Ui.card(this);
             resultCard.addView(Ui.text(this,"Hasil identifikasi",16,Ui.INK,true));
-            resultCard.addView(Ui.gap(this,8));
-            resultCard.addView(Ui.caption(this,photoResult));
-            TripPlanner.Place identified=TripPlanner.find(photoPlaceId);
-            if(identified!=null){
-                resultCard.addView(Ui.gap(this,14));
-                resultCard.addView(Ui.text(this,identified.name,17,Ui.TEAL,true));
+            resultCard.addView(Ui.gap(this,10));
+            if(photoVisionResult!=null&&photoVisionResult.error!=null&&!photoVisionResult.error.isEmpty()){
+                resultCard.addView(Ui.text(this,"Identifikasi belum berhasil",14,Ui.INK,true));
                 resultCard.addView(Ui.gap(this,4));
-                resultCard.addView(Ui.caption(this,identified.category+" · "+identified.area+", Surabaya · "+TripPlanner.money(identified.estimatedPrice)+" per orang (estimasi)"));
-                resultCard.addView(Ui.gap(this,16));
-                Button viewMap=Ui.button(this,"Lihat di peta",false);
-                resultCard.addView(viewMap,Ui.lp(this,-1,46));
-                viewMap.setOnClickListener(v->{mapTarget=identified.id;show("Explore");});
-                resultCard.addView(Ui.gap(this,10));
-                Button add=Ui.button(this,"Tambah ke itinerary",true);
-                resultCard.addView(add,Ui.lp(this,-1,46));
-                add.setOnClickListener(v->{if(currentPlan==null||currentPlan.stops.isEmpty()){toast("Buat itinerary terlebih dahulu.");show("Plan");return;}if(!TripPlanner.additions(currentPlan).contains(identified)){toast("Lokasi tidak sesuai kategori, waktu, atau budget rencana aktif.");return;}TripPlanner.add(currentPlan,identified);show("Result");});
+                resultCard.addView(Ui.caption(this,photoVisionResult.error));
+            } else if(photoVisionResult!=null&&photoVisionResult.recognized){
+                TripPlanner.Place identified=TripPlanner.find(photoVisionResult.placeId);
+                String destName=identified!=null?identified.name:photoVisionResult.name;
+                String destDesc=!photoVisionResult.description.isEmpty()?photoVisionResult.description:photoVisionResult.message;
+                String destCategory=identified!=null?identified.category:(photoVisionResult.category.isEmpty()?"—":photoVisionResult.category);
+                String destLocation=identified!=null?(identified.area+", Surabaya"):(photoVisionResult.location.isEmpty()?"—":photoVisionResult.location);
+                addPhotoField(resultCard,"Nama Destinasi",destName,true);
+                addPhotoField(resultCard,"Deskripsi",destDesc,false);
+                addPhotoField(resultCard,"Kategori",destCategory,false);
+                addPhotoField(resultCard,"Lokasi",destLocation,false);
+                if(identified!=null){
+                    resultCard.addView(Ui.caption(this,"Estimasi tiket: "+TripPlanner.money(identified.estimatedPrice)+" per orang"));
+                    resultCard.addView(Ui.gap(this,14));
+                    Button viewMap=Ui.button(this,"Lihat di peta",false);
+                    resultCard.addView(viewMap,Ui.lp(this,-1,46));
+                    viewMap.setOnClickListener(v->{mapTarget=identified.id;show("Explore");});
+                    resultCard.addView(Ui.gap(this,10));
+                    Button add=Ui.button(this,"Tambah ke itinerary",true);
+                    resultCard.addView(add,Ui.lp(this,-1,46));
+                    add.setOnClickListener(v->addIdentifiedToItinerary(identified));
+                } else {
+                    resultCard.addView(Ui.gap(this,6));
+                    resultCard.addView(Ui.caption(this,"Destinasi dikenali oleh AI, namun belum tersedia pada katalog itinerary Surabaya."));
+                }
+            } else {
+                resultCard.addView(Ui.text(this,"Destinasi tidak dikenali",15,Ui.INK,true));
+                resultCard.addView(Ui.gap(this,6));
+                String reason=photoVisionResult!=null&&!photoVisionResult.description.isEmpty()?photoVisionResult.description:photoResult;
+                if(reason.isEmpty())reason="Foto belum dapat dipastikan sebagai destinasi atau landmark tertentu.";
+                resultCard.addView(Ui.caption(this,reason));
+                resultCard.addView(Ui.gap(this,6));
+                resultCard.addView(Ui.caption(this,"Coba gunakan foto landmark yang lebih jelas dan pencahayaan cukup."));
             }
             page.addView(resultCard);
         }
         setPage(page);
+    }
+    private void addPhotoField(LinearLayout card,String label,String value,boolean highlight){
+        card.addView(Ui.text(this,label,11,Ui.MUTED,true));
+        card.addView(Ui.gap(this,2));
+        card.addView(Ui.text(this,value,highlight?17:13,highlight?Ui.TEAL:Ui.INK,highlight));
+        card.addView(Ui.gap(this,10));
+    }
+    private void addIdentifiedToItinerary(TripPlanner.Place identified){
+        if(currentPlan==null||currentPlan.stops.isEmpty()){
+            toast("Buat itinerary terlebih dahulu.");
+            show("Plan");
+            return;
+        }
+        for(TripPlanner.Stop stop:currentPlan.stops){
+            if(identified.id.equals(stop.placeId)){
+                toast("Destinasi ini sudah ada di itinerary aktif.");
+                return;
+            }
+        }
+        if(!TripPlanner.additions(currentPlan).contains(identified)){
+            toast("Lokasi tidak sesuai kategori, waktu, atau budget rencana aktif.");
+            return;
+        }
+        TripPlanner.add(currentPlan,identified);
+        rememberPlan(currentPlan);
+        toast(identified.name+" ditambahkan ke itinerary.");
+        show("Result");
     }
     private void checkPhotoAi(TextView status,Button identify){
         String base=getBackendUrl();
@@ -671,6 +736,23 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     }
     private void sensorLine(LinearLayout box,String name,String value){LinearLayout row=Ui.row(this);row.addView(Ui.text(this,name,13,Ui.INK,true),new LinearLayout.LayoutParams(0,-2,1));TextView reading=Ui.text(this,value,12,Ui.MUTED,false);sensorValues.put(name,reading);row.addView(reading);box.addView(row);box.addView(Ui.gap(this,12));}
     private String getBackendUrl(){return getSharedPreferences("settings",MODE_PRIVATE).getString("backend","http://10.0.2.2:8787");}
+    private void openGallery(){
+        try{
+            Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.setType("image/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(intent,31);
+        }catch(Exception e){
+            try{
+                Intent fallback=new Intent(Intent.ACTION_GET_CONTENT);
+                fallback.setType("image/*");
+                fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(fallback,31);
+            }catch(Exception ignored){toast("Pemilih gambar tidak tersedia.");}
+        }
+    }
     private void openCamera(){
         try{
             File folder=new File(getCacheDir(),"camera");
@@ -687,11 +769,44 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
     }
     private Bitmap loadPhoto(Uri uri) throws Exception {
         BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-        try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,bounds);}
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            if(in==null)throw new java.io.IOException("Foto tidak dapat dibuka.");
+            BitmapFactory.decodeStream(in,null,bounds);
+        }
         if(bounds.outWidth<=0||bounds.outHeight<=0)throw new java.io.IOException("Foto tidak dapat dibaca.");
         BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;
+        options.inPreferredConfig=Bitmap.Config.ARGB_8888;
         while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>1600)options.inSampleSize*=2;
-        try(InputStream in=getContentResolver().openInputStream(uri)){Bitmap image=BitmapFactory.decodeStream(in,null,options);if(image==null)throw new java.io.IOException("Foto tidak dapat dibaca.");return image;}
+        Bitmap image;
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            if(in==null)throw new java.io.IOException("Foto tidak dapat dibuka.");
+            image=BitmapFactory.decodeStream(in,null,options);
+        }
+        if(image==null)throw new java.io.IOException("Foto tidak dapat dibaca.");
+        int orientation=ExifInterface.ORIENTATION_NORMAL;
+        try(InputStream exifIn=getContentResolver().openInputStream(uri)){
+            if(exifIn!=null)orientation=new ExifInterface(exifIn).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
+        }catch(Exception ignored){}
+        Matrix matrix=new Matrix();
+        switch(orientation){
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: matrix.postScale(-1,1); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: matrix.postRotate(180); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL: matrix.postScale(1,-1); break;
+            case ExifInterface.ORIENTATION_TRANSPOSE: matrix.postRotate(90); matrix.postScale(-1,1); break;
+            case ExifInterface.ORIENTATION_ROTATE_90: matrix.postRotate(90); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE: matrix.postRotate(270); matrix.postScale(-1,1); break;
+            case ExifInterface.ORIENTATION_ROTATE_270: matrix.postRotate(270); break;
+            default: break;
+        }
+        int maxEdge=Math.max(image.getWidth(),image.getHeight());
+        if(maxEdge>1280){
+            float scale=1280f/maxEdge;
+            matrix.postScale(scale,scale);
+        }
+        if(matrix.isIdentity())return image;
+        Bitmap transformed=Bitmap.createBitmap(image,0,0,image.getWidth(),image.getHeight(),matrix,true);
+        if(transformed!=image)image.recycle();
+        return transformed;
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -705,7 +820,7 @@ public class MainActivity extends AppCompatActivity implements SensorEventListen
                 selectedPhoto=captured;
             }else if(request==31&&data!=null&&data.getData()!=null){selectedPhoto=loadPhoto(data.getData());}
             else return;
-            photoResult="";photoPlaceId="";show("Photo");
+            photoResult="";photoPlaceId="";photoVisionResult=null;show("Photo");
         }catch(Exception e){toast("Gambar gagal dibuka. Coba foto lain.");}
         finally{if(request==30){cameraUri=null;if(cameraFile!=null)cameraFile.delete();cameraFile=null;}}
     }
